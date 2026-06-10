@@ -1,0 +1,146 @@
+#include <SFML/Graphics.hpp>
+#include <iostream>
+#include <string>
+
+// --- Variáveis de Estado da Estufa ---
+float temperaturaAr = 25.0f;
+int umidadeSolo = 500;
+
+// --- Limiares de Controle ---
+const float TEMP_MUITO_QUENTE = 35.0f;
+const float TEMP_FRIO = 18.0f;
+const int SOLO_SECO = 700;
+const int SOLO_UMIDO = 300;
+
+// --- Estados dos Atuadores ---
+std::string releAgua = "DESLIGADO";
+std::string releVentilador = "DESLIGADO";
+std::string releAquecedor = "DESLIGADO";
+int servoColheitaAngulo = 0;
+
+// Variáveis de controle de tempo para o Servo
+sf::Clock relogioColheita;
+bool colheitaAtiva = false;
+
+void atualizarLogica() {
+    // --- Controle do Ar ---
+    if (temperaturaAr >= TEMP_MUITO_QUENTE) {
+        releVentilador = "LIGADO (Resfriando)";
+        releAquecedor = "DESLIGADO";
+    } else if (temperaturaAr <= TEMP_FRIO) {
+        releAquecedor = "LIGADO (Aquecendo)";
+        releVentilador = "DESLIGADO";
+    } else {
+        releVentilador = "DESLIGADO";
+        releAquecedor = "DESLIGADO";
+    }
+
+    // --- Controle da Terra ---
+    if (umidadeSolo >= SOLO_SECO) {
+        releAgua = "LIGADO (Injetando Agua)";
+    } else if (umidadeSolo <= SOLO_UMIDO) {
+        releAgua = "DESLIGADO";
+    }
+
+    // --- Temporizador do Servo (Simulando o setTimeout) ---
+    if (colheitaAtiva && relogioColheita.getElapsedTime().asSeconds() >= 3.0f) {
+        servoColheitaAngulo = 0;
+        colheitaAtiva = false;
+    }
+}
+
+int main() {
+    // Cria a janela de 600x400 (igual ao p5.js)
+    sf::RenderWindow window(sf::VideoMode(600, 400), "Simulador de Estufa Inteligente");
+    window.setFramerateLimit(60);
+
+    // Carrega uma fonte para os textos (substitua pelo caminho de uma fonte no seu PC)
+    sf::Font font;
+    if (!font.loadFromFile("arial.ttf")) {
+        std::cout << "Erro ao carregar fonte! Certifique-se de ter a arial.ttf na pasta." << std::endl;
+        return -1;
+    }
+
+    // Configuração básica de textos
+    sf::Text textoTitulo("SIMULADOR DE ESTUFA INTELIGENTE", font, 22);
+    textoTitulo.setFillColor(sf::Color::Black);
+    textoTitulo.setPosition(100, 15);
+
+    sf::Text textoPainel("", font, 14);
+    textoPainel.setFillColor(sf::Color::Black);
+
+    // Loop Principal da Janela
+    while (window.isOpen()) {
+        sf::Event event;
+        while (window.pollEvent(event)) {
+            if (event.type == sf::Event::Closed)
+                window.close();
+
+            // Inputs do teclado para simular os Sliders e Botão
+            if (event.type == sf::Event::KeyPressed) {
+                if (event.key.code == sf::Keyboard::Up)    temperaturaAr += 0.5f;
+                if (event.key.code == sf::Keyboard::Down)  temperaturaAr -= 0.5f;
+                if (event.key.code == sf::Keyboard::Right) umidadeSolo += 10;
+                if (event.key.code == sf::Keyboard::Left)  umidadeSolo -= 10;
+                
+                // Botão de colheita (Espaço)
+                if (event.key.code == sf::Keyboard::Space && !colheitaAtiva) {
+                    servoColheitaAngulo = 90;
+                    colheitaAtiva = true;
+                    relogioColheita.restart();
+                }
+            }
+        }
+
+        // Restringe os valores dos sensores para limites saudáveis
+        if (temperaturaAr > 45.0f) temperaturaAr = 45.0f;
+        if (temperaturaAr < 10.0f) temperaturaAr = 10.0f;
+        if (umidadeSolo > 1023) umidadeSolo = 1023;
+        if (umidadeSolo < 0) umidadeSolo = 0;
+
+        // Atualiza as regras de automação
+        atualizarLogica();
+
+        // --- Renderização (Desenho) ---
+        window.clear(sf::Color(240, 240, 240)); // Background cinza claro
+
+        // Desenha o Título
+        window.draw(textoTitulo);
+
+        // Desenha os retângulos dos painéis
+        sf::RectangleShape painelEsquerdo(sf::Vector2f(260, 230));
+        painelEsquerdo.setPosition(15, 60);
+        painelEsquerdo.setFillColor(sf::Color::White);
+        painelEsquerdo.setOutlineThickness(1);
+        painelEsquerdo.setOutlineColor(sf::Color(200, 200, 200));
+        window.draw(painelEsquerdo);
+
+        sf::RectangleShape painelDireito(sf::Vector2f(290, 230));
+        painelDireito.setPosition(295, 60);
+        painelDireito.setFillColor(sf::Color::White);
+        painelDireito.setOutlineThickness(1);
+        painelDireito.setOutlineColor(sf::Color(200, 200, 200));
+        window.draw(painelDireito);
+
+        // Monta as strings do Painel Esquerdo (Sensores)
+        std::string condicaoSolo = "Ideal";
+        if (umidadeSolo >= SOLO_SECO) condicaoSolo = "Seca";
+        if (umidadeSolo <= SOLO_UMIDO) condicaoSolo = "Muito Umida";
+
+        std::string dadosSensores = 
+            "LEITURA DOS SENSORES\n\n"
+            "Temperatura do Ar: " + std::to_string(temperaturaAr).substr(0, 4) + " C\n\n"
+            "Sensor de Solo (ADC): " + std::to_string(umidadeSolo) + "\n\n"
+            "Condicao do Solo: " + condicaoSolo;
+        
+        textoPainel.setString(dadosSensores);
+        textoPainel.setPosition(30, 80);
+        window.draw(textoPainel);
+
+        // Monta as strings do Painel Direito (Máquinas)
+        std::string dadosMaquinas = 
+            "ESTADO DAS MAQUINAS\n\n"
+            "Ventilador: " + releVentilador + "\n\n"
+            "Aquecedor: " + releAquecedor + "\n\n"
+            "Bomba de Agua: " + releAgua + "\n\n"
+            "Servo Colheita: " + std::to_string(servoColheitaAngulo) + " deg";
